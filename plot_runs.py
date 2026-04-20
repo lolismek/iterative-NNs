@@ -23,8 +23,13 @@ def moving_average(values, window):
     return smoothed
 
 
-def plot(runs, out, title=None, smooth_window=21):
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5), sharey=True)
+def plot(runs, out, title=None, smooth_window=21, which="both"):
+    panels = ["train", "test"] if which == "both" else [which]
+    fig, axes = plt.subplots(1, len(panels),
+                             figsize=(6.5 * len(panels), 5),
+                             sharey=(len(panels) > 1),
+                             squeeze=False)
+    axes = axes[0]
 
     dataset_name = None
     color_cycle = plt.rcParams["axes.prop_cycle"].by_key()["color"]
@@ -34,25 +39,25 @@ def plot(runs, out, title=None, smooth_window=21):
         n_params = r.get("config", {}).get("n_params", "?")
         label = f"{tag}  ({n_params} params)"
         color = color_cycle[i % len(color_cycle)]
-        tr = r.get("train_losses", [])
-        te = r.get("test_losses", [])
+        series_by_panel = {"train": r.get("train_losses", []), "test": r.get("test_losses", [])}
 
-        for ax, series in zip(axes, [tr, te]):
-            if not series:
+        for ax, panel in zip(axes, panels):
+            s = series_by_panel[panel]
+            if not s:
                 continue
-            epochs = np.arange(1, len(series) + 1)
-            ax.plot(epochs, series, color=color, alpha=0.25, linewidth=1)
-            smooth = moving_average(series, smooth_window)
+            epochs = np.arange(1, len(s) + 1)
+            ax.plot(epochs, s, color=color, alpha=0.25, linewidth=1)
+            smooth = moving_average(s, smooth_window)
             ax.plot(epochs, smooth, color=color, alpha=1.0, linewidth=2, label=label)
 
         if r.get("train_meta", {}).get("name"):
             dataset_name = r["train_meta"]["name"]
 
-    for ax, t in zip(axes, ["train MSE", "test MSE"]):
+    for ax, panel in zip(axes, panels):
         ax.set_xlabel("epoch")
         ax.set_ylabel("MSE")
         ax.set_yscale("log")
-        ax.set_title(t)
+        ax.set_title(f"{panel} MSE")
         ax.grid(True, which="both", alpha=0.3)
         ax.legend()
 
@@ -72,7 +77,8 @@ if __name__ == "__main__":
     parser.add_argument("--out", default="runs/compare.png")
     parser.add_argument("--title", default=None)
     parser.add_argument("--smooth", type=int, default=21, help="moving-average window (odd works best)")
+    parser.add_argument("--which", choices=["train", "test", "both"], default="both")
     args = parser.parse_args()
 
     runs = [load(p) for p in args.runs]
-    plot(runs, args.out, title=args.title, smooth_window=args.smooth)
+    plot(runs, args.out, title=args.title, smooth_window=args.smooth, which=args.which)
